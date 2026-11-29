@@ -13,6 +13,8 @@ try {
     if (-not (Test-Path -LiteralPath $installer)) { throw 'The setup archive is incomplete.' }
     & $installer
     $completed = $true
+    Write-Host 'Setup completed successfully. Press Enter to close this window.' -ForegroundColor Green
+    [void](Read-Host)
 }
 catch {
     Write-Host ''

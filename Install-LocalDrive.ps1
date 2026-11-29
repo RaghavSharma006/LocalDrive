@@ -130,8 +130,15 @@ try {
     New-ItemProperty -Path $uninstallKey -Name UninstallString -Value "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$uninstall`"" -PropertyType String -Force | Out-Null
     New-ItemProperty -Path $uninstallKey -Name NoModify -Value 1 -PropertyType DWord -Force | Out-Null
     New-ItemProperty -Path $uninstallKey -Name NoRepair -Value 1 -PropertyType DWord -Force | Out-Null
-    Start-Process -FilePath $shortcut.TargetPath -WorkingDirectory $installFull
-    Write-Host 'LocalDrive installed. Find it in the Start menu. Runtime dependencies were downloaded only if needed.'
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+    if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        Write-Host 'LocalDrive installed. Open LocalDrive normally from the Start menu (not as administrator).' -ForegroundColor Green
+    } else {
+        Start-Process -FilePath $shortcut.TargetPath -WorkingDirectory $installFull
+        Write-Host 'LocalDrive installed. Find it in the Start menu.' -ForegroundColor Green
+    }
+    Write-Host 'Runtime dependencies were downloaded only if needed.'
 }
 finally {
     $scratchFull = [IO.Path]::GetFullPath($scratch)

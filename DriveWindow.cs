@@ -31,6 +31,7 @@ internal sealed class DriveWindow : Window
     private readonly TextBlock status = new() { Text = "Sign in to connect your entire TeraBox account.", TextWrapping = TextWrapping.Wrap };
     private readonly Button login = new() { Content = "Sign in to TeraBox", Width = 150 };
     private readonly Button mount = new() { Content = "Connect drive", Width = 125 };
+    private readonly System.Windows.Controls.CheckBox steamAccess = new() { Content = "Experimental Steam service access (current user and SYSTEM)", Margin = new Thickness(0, 4, 0, 8), IsChecked = false };
     private readonly Button unmount = new() { Content = "Disconnect", Width = 110, IsEnabled = false };
     private readonly Button open = new() { Content = "Open drive", Width = 110, IsEnabled = false };
     private readonly Button chooseCache = new() { Content = "Choose cache folder…", Padding = new Thickness(8) };
@@ -84,6 +85,8 @@ internal sealed class DriveWindow : Window
         actions.Children.Add(letters);
         foreach (var b in new[] { login, mount, unmount, open }) { b.Margin = new Thickness(0, 0, 8, 8); b.Padding = new Thickness(12, 8, 12, 8); b.MinHeight = 38; actions.Children.Add(b); }
         driveCard.Children.Add(actions);
+        driveCard.Children.Add(steamAccess);
+        driveCard.Children.Add(new TextBlock { Text = "Use normal mode for everyday access. To try Steam, disconnect, enable experimental access, then reconnect. Steam installation is not yet verified.", TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Brushes.SlateGray });
         status.Margin = new Thickness(0, 8, 0, 0); status.MinHeight = 24;
         driveCard.Children.Add(new Border { Padding = new Thickness(12, 10, 12, 10), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 6, 0, 0), Child = status });
         panel.Children.Add(Card(driveCard));
@@ -139,6 +142,7 @@ internal sealed class DriveWindow : Window
         {
             login.IsEnabled = false;
             mount.IsEnabled = false;
+            steamAccess.IsEnabled = false;
             status.Text = "UI preview — drive connection is disabled.";
         }
         else
@@ -320,7 +324,7 @@ internal sealed class DriveWindow : Window
 
     private void State(bool operation)
     {
-        busy = operation; login.IsEnabled = !previewMode && !busy && process == null; mount.IsEnabled = !previewMode && !busy && process == null;
+        busy = operation; steamAccess.IsEnabled = !previewMode && !busy && process == null; login.IsEnabled = !previewMode && !busy && process == null; mount.IsEnabled = !previewMode && !busy && process == null;
         chooseCache.IsEnabled = !busy;
         saveCacheSize.IsEnabled = !busy;
         letters.IsEnabled = !busy && process == null; unmount.IsEnabled = !busy && process != null; open.IsEnabled = !busy && process != null;
@@ -353,6 +357,16 @@ internal sealed class DriveWindow : Window
 
     private async Task ConnectAsync(TeraBoxSession? capturedSession = null)
     {
+        if (busy || process != null || previewMode) return;
+        using (var identity = System.Security.Principal.WindowsIdentity.GetCurrent())
+        {
+            if (new System.Security.Principal.WindowsPrincipal(identity).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator))
+            {
+                ConnectionDiagnostics.Record("connection-failed", "elevated-session", "checking-windows-session");
+                status.Text = "LocalDrive is running as administrator. Exit from the tray, then open LocalDrive normally from the Start menu. Elevated mounts may be invisible in File Explorer.";
+                return;
+            }
+        }
         State(true);
         string step = "checking-local-engine";
         int? mountExitCode = null;
@@ -379,7 +393,7 @@ internal sealed class DriveWindow : Window
             var info = new ProcessStartInfo(rclone) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
             info.ArgumentList.Add("mount"); info.ArgumentList.Add("localdrive:"); info.ArgumentList.Add(selected);
             int cacheSizeGb = CacheSettings.LoadSizeGb();
-            foreach (string arg in MountConfiguration.CommonArguments(cacheDirectory, cacheSizeGb)) info.ArgumentList.Add(arg);
+            foreach (string arg in MountConfiguration.CommonArguments(cacheDirectory, cacheSizeGb, steamAccess.IsChecked == true)) info.ArgumentList.Add(arg);
             foreach (string arg in new[] { "--stats", "0", "--vfs-write-back", "2s", "--vfs-cache-max-age", "24h", "--buffer-size", "0", "--dir-cache-time", "2m", "--volname", "TeraBox · LocalDrive", "--rc", "--rc-addr", $"127.0.0.1:{rcPort}", "--config", mountConfigPath }) info.ArgumentList.Add(arg);
             info.Environment["RCLONE_RC_USER"] = "localdrive"; info.Environment["RCLONE_RC_PASS"] = rcPassword;
             step = "mounting-windows-drive";
@@ -427,7 +441,7 @@ internal sealed class DriveWindow : Window
             await UpdateTransfersAsync();
             ConnectionDiagnostics.Record("connected-read-write");
             trayIcon.Text = "LocalDrive — TeraBox connected";
-            status.Text = "Connected at " + drive + " — read and write. Changes upload to TeraBox after files close.";
+            status.Text = "Connected at " + drive + (steamAccess.IsChecked == true ? " — experimental Steam access." : " — normal access.") + " Changes upload after files close.";
             process.EnableRaisingEvents = true;
             process.Exited += (_, _) => Dispatcher.BeginInvoke(async () => { if (!closing && process?.HasExited == true) { await CleanupAsync(); status.Text = "The filesystem engine stopped. Reconnect to retry."; State(false); } });
         }

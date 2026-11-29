@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.2-beta.1
+
+- Keep normal mount mode as the default; make Steam service ACL access opt-in using the current Windows user SID and SYSTEM.
+- Prevent elevated-session drive mounts that may not appear in ordinary File Explorer.
+- Avoid automatically launching the app from elevated setup; show an explicit setup completion message.
+- Keep the Steam-like file-operation probe. Actual Steam installation and TeraBox upload behavior remain unverified.
+
 ## 1.4.1
 
 - Reapply theme colors after the WPF visual tree loads so dark mode styles the cards and their child controls correctly.
