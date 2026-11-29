@@ -37,6 +37,7 @@ internal sealed class DriveWindow : Window
     private readonly Button forceStop = new() { Content = "Force stop (keep cache)", Padding = new Thickness(10, 7, 10, 7), IsEnabled = false };
     private readonly Button removeApp = new() { Content = "Remove LocalDrive…", Padding = new Thickness(10, 7, 10, 7) };
     private bool forcedStop;
+    private readonly Button syncNow = new() { Content = "Sync now", Padding = new Thickness(10, 7, 10, 7), IsEnabled = false };
     private readonly Button testAllocation = new() { Content = "Test game file access", Padding = new Thickness(10, 7, 10, 7), IsEnabled = false };
     private readonly Button open = new() { Content = "Open drive", Width = 110, IsEnabled = false };
     private readonly Button chooseCache = new() { Content = "Choose cache folder…", Padding = new Thickness(8) };
@@ -112,7 +113,9 @@ internal sealed class DriveWindow : Window
         budgetRow.Children.Add(cacheSize);
         budgetRow.Children.Add(new TextBlock { Text = "GB", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
         foreach (var b in new[] { saveCacheSize, openCache }) { b.Padding = new Thickness(10, 7, 10, 7); b.Margin = new Thickness(0, 0, 8, 0); budgetRow.Children.Add(b); }
+        budgetRow.Children.Add(syncNow);
         cacheCard.Children.Add(budgetRow);
+        cacheCard.Children.Add(new TextBlock { Text = "Steam mode waits 10 minutes after each closed file before uploading, to reduce staging and rename races. After Steam finishes and all game files are closed, use Sync now to release queued uploads. Keep the cache until sync completes.", Margin = new Thickness(0, 8, 0, 0), FontSize = 12, Foreground = Brushes.SlateGray, TextWrapping = TextWrapping.Wrap });
         transfers.Margin = new Thickness(0, 12, 0, 0); cacheCard.Children.Add(transfers);
         cacheCard.Children.Add(new TextBlock { Text = "The cleanup target is a limit for cached data, not reserved disk space. Active files and pending uploads can temporarily exceed it. Changes apply after reconnecting.", FontSize = 12, Foreground = Brushes.SlateGray, Margin = new Thickness(0, 14, 0, 0), TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(Card(cacheCard));
@@ -131,6 +134,7 @@ internal sealed class DriveWindow : Window
         mount.Click += async (_, _) => await ConnectAsync();
         unmount.Click += async (_, _) => await DisconnectAsync();
         testAllocation.Click += async (_, _) => await TestAllocationAsync();
+        syncNow.Click += async (_, _) => await SyncNowAsync();
         exitApp.Click += async (_, _) => await ExitFromTrayAsync();
         forceStop.Click += async (_, _) => await ForceStopAsync();
         removeApp.Click += async (_, _) => await RemoveAsync();
@@ -271,7 +275,7 @@ internal sealed class DriveWindow : Window
         }
         catch (Exception e)
         {
-            status.Text = "Disconnect is waiting for uploads or open files (" + e.GetType().Name + "). Keep LocalDrive running and retry.";
+            status.Text = "Exit is waiting for uploads or open files (" + e.GetType().Name + "). Close game files, use Sync now and retry after uploads finish.";
             RestoreFromTray(); State(false);
         }
     }
@@ -426,7 +430,7 @@ internal sealed class DriveWindow : Window
 
     private void State(bool operation)
     {
-        busy = operation; testAllocation.IsEnabled = !previewMode && !busy && drive != null && process != null; exitApp.IsEnabled = !busy; removeApp.IsEnabled = !previewMode && !busy; forceStop.IsEnabled = !previewMode && !busy && process != null; steamAccess.IsEnabled = !previewMode && !busy && process == null; login.IsEnabled = !previewMode && !busy && process == null; mount.IsEnabled = !previewMode && !busy && process == null;
+        busy = operation; syncNow.IsEnabled = !previewMode && !busy && drive != null && process != null; testAllocation.IsEnabled = !previewMode && !busy && drive != null && process != null; exitApp.IsEnabled = !busy; removeApp.IsEnabled = !previewMode && !busy; forceStop.IsEnabled = !previewMode && !busy && process != null; steamAccess.IsEnabled = !previewMode && !busy && process == null; login.IsEnabled = !previewMode && !busy && process == null; mount.IsEnabled = !previewMode && !busy && process == null;
         chooseCache.IsEnabled = !busy;
         saveCacheSize.IsEnabled = !busy;
         letters.IsEnabled = !busy && process == null; unmount.IsEnabled = !busy && process != null; open.IsEnabled = !busy && process != null;
@@ -496,7 +500,7 @@ internal sealed class DriveWindow : Window
             info.ArgumentList.Add("mount"); info.ArgumentList.Add("localdrive:"); info.ArgumentList.Add(selected);
             int cacheSizeGb = CacheSettings.LoadSizeGb();
             foreach (string arg in MountConfiguration.CommonArguments(cacheDirectory, cacheSizeGb, steamAccess.IsChecked == true)) info.ArgumentList.Add(arg);
-            foreach (string arg in new[] { "--stats", "0", "--vfs-write-back", "2s", "--vfs-cache-max-age", "24h", "--buffer-size", "0", "--dir-cache-time", "2m", "--volname", "TeraBox · LocalDrive", "--rc", "--rc-addr", $"127.0.0.1:{rcPort}", "--config", mountConfigPath }) info.ArgumentList.Add(arg);
+            foreach (string arg in new[] { "--stats", "0", "--vfs-cache-max-age", "24h", "--buffer-size", "0", "--volname", "TeraBox · LocalDrive", "--rc", "--rc-addr", $"127.0.0.1:{rcPort}", "--config", mountConfigPath }) info.ArgumentList.Add(arg);
             if (FuseTraceDiagnostics.Enabled)
             {
                 info.ArgumentList.Add("-vv");
@@ -550,7 +554,7 @@ internal sealed class DriveWindow : Window
             await UpdateTransfersAsync();
             ConnectionDiagnostics.Record("connected-read-write");
             trayIcon.Text = "LocalDrive — TeraBox connected";
-            status.Text = "Connected at " + drive + (steamAccess.IsChecked == true ? " — experimental Steam access." : " — normal access.") + " Changes upload after files close.";
+            status.Text = "Connected at " + drive + (steamAccess.IsChecked == true ? " — experimental Steam access." : " — normal access.") + (steamAccess.IsChecked == true ? " Uploads delayed 10 minutes; use Sync now after installing." : " Changes upload after files close.");
             process.EnableRaisingEvents = true;
             process.Exited += (_, _) => Dispatcher.BeginInvoke(async () => { if (!closing && !busy && process?.HasExited == true) { await CleanupAsync(); status.Text = "The filesystem engine stopped. Reconnect to retry."; State(false); } });
         }
@@ -625,7 +629,7 @@ internal sealed class DriveWindow : Window
         if (busy || previewMode) return;
         State(true); status.Text = "Disconnecting…";
         try { await CleanupAsync(); status.Text = "Disconnected. Cached files and your local sign-in are kept."; RefreshLetters(); }
-        catch (Exception e) { status.Text = "Disconnect failed (" + e.GetType().Name + "). Close files on the drive and retry."; }
+        catch (Exception e) { status.Text = "Disconnect failed (" + e.GetType().Name + "). Close game files, use Sync now and wait for uploads before retrying."; }
         finally { State(false); }
     }
 
@@ -650,6 +654,36 @@ internal sealed class DriveWindow : Window
         transferTimer.Stop(); transfers.Text = "";
         TeraBoxSessionStore.DeleteRcloneConfig(mountConfigPath);
         drive = null;
+    }
+
+    private async Task SyncNowAsync()
+    {
+        if (busy || previewMode || rc == null || process == null || process.HasExited || drive == null) return;
+        if (System.Windows.MessageBox.Show(this,
+            "Finish Steam installations and close game files first. Release all currently queued uploads now?",
+            "Sync queued files", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        State(true);
+        try
+        {
+            using var response = await rc.PostAsJsonAsync("vfs/queue", new { });
+            response.EnsureSuccessStatusCode();
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            int released = 0, skipped = 0;
+            if (json.RootElement.TryGetProperty("queue", out var queue) && queue.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in queue.EnumerateArray())
+                {
+                    if (item.GetProperty("uploading").GetBoolean()) continue;
+                    long id = item.GetProperty("id").GetInt64();
+                    using var result = await rc.PostAsJsonAsync("vfs/queue-set-expiry", new { id, expiry = -1 });
+                    if (result.IsSuccessStatusCode) released++; else skipped++;
+                }
+            }
+            status.Text = $"Released {released} queued upload(s); {skipped} changed or could not be released. Keep LocalDrive open until uploads finish.";
+            await UpdateTransfersAsync();
+        }
+        catch (Exception e) { status.Text = "Sync request failed (" + e.GetType().Name + "). Cache retained; retry Sync now."; }
+        finally { State(false); }
     }
 
     private async Task<TransferState> ReadTransfersAsync()

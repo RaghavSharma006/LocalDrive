@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.2-beta.5
+
+- Steam mode delays write-back for 10 minutes per closed file and retains directory listings for 30 minutes, mitigating premature remote moves and stale listings.
+- Add Sync now for queued uploads after installation; retain existing upload-safe disconnect and cache preservation.
+- Require a 112-file staged commit and hash verification test on the Windows local-backend mount before publication.
+- Retain Beta 4 permissions and WinFsp 2.2. TeraBox-specific rename and zero-byte persistence limitations are not resolved or verified by the local test.
+
 ## 1.4.2-beta.4
 
 - Upgrade the pinned signed WinFsp installer to 2.2 and enable its extended-attribute write compatibility option in Steam mode with scoped current-user and SYSTEM ACLs.

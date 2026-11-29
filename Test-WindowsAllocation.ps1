@@ -20,7 +20,7 @@ try {
     $mount = @('T:','U:','V:','W:','X:','Y:','Z:') | Where-Object { ($used -notcontains ($_ + '\')) } | Select-Object -First 1
     if (-not $mount) { throw 'No free test drive letter' }
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    $args = @('mount',('":local:' + $src + '"'),$mount,'--file-perms','0770','--dir-perms','0770','--option',('FileSecurity=D:P(A;;FA;;;' + $sid + ')(A;;FA;;;SY)'),'--option','AddWriteEaAccess','--vfs-cache-mode','full','--cache-dir',('"' + $cache + '"'),'--vfs-write-back','2s','--buffer-size','0','-vv')
+    $args = @('mount',('":local:' + $src + '"'),$mount,'--file-perms','0770','--dir-perms','0770','--option',('FileSecurity=D:P(A;;FA;;;' + $sid + ')(A;;FA;;;SY)'),'--option','AddWriteEaAccess','--vfs-cache-mode','full','--cache-dir',('"' + $cache + '"'),'--vfs-write-back','10m','--dir-cache-time','30m','--vfs-cache-max-size','2G','--buffer-size','0','-vv')
     $proc = Start-Process (Join-Path $engine 'rclone.exe') -ArgumentList $args -RedirectStandardError (Join-Path $root 'engine.log') -RedirectStandardOutput (Join-Path $root 'engine-out.log') -PassThru
     for ($j=0; $j -lt 60 -and -not [IO.Directory]::Exists($mount + '\'); $j++) {
         if ($proc.HasExited) { throw 'Engine exited before smoke mount' }
@@ -42,6 +42,37 @@ try {
     if ((Get-Item -LiteralPath $renamed).Length -ne 1MB) { throw 'Wrong renamed file size' }
     Remove-Item -LiteralPath $renamed -Force
     Write-Host 'PASS: WinFsp mount allocation, write, flush, shrink, rename, delete (local backend).'
+    # Model Steam's commit: stage 112 nonempty files across nested directories,
+    # then move them across directories and verify the complete byte contents.
+    $stage = Join-Path ($mount + '\') 'steam-smoke\downloading'
+    $final = Join-Path ($mount + '\') 'steam-smoke\common'
+    $random = [Random]::new(312990)
+    $hashes = @{}
+    for ($n=0; $n -lt 112; $n++) {
+        $relative = ('assets{0}\file{1}.bin' -f ($n % 7), $n)
+        $from = Join-Path $stage $relative
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($from))
+        $bytes = [byte[]]::new(65536 + $n)
+        $random.NextBytes($bytes)
+        [IO.File]::WriteAllBytes($from,$bytes)
+        $hashes[$relative] = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes))
+    }
+    foreach ($relative in $hashes.Keys) {
+        $from = Join-Path $stage $relative
+        if ((Get-FileHash -LiteralPath $from -Algorithm SHA256).Hash -ne $hashes[$relative]) { throw "Staged hash mismatch: $relative" }
+    }
+    foreach ($relative in $hashes.Keys) {
+        $from = Join-Path $stage $relative
+        $to = Join-Path $final $relative
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to))
+        [IO.File]::Move($from,$to)
+        if ([IO.File]::Exists($from)) { throw "Source remained after commit: $relative" }
+    }
+    foreach ($relative in $hashes.Keys) {
+        $to = Join-Path $final $relative
+        if ((Get-FileHash -LiteralPath $to -Algorithm SHA256).Hash -ne $hashes[$relative]) { throw "Committed hash mismatch: $relative" }
+    }
+    Write-Host 'PASS: all 112 staged and committed file hashes matched (local backend, delayed write-back).'
 } catch {
     $log = Join-Path $root 'engine.log'
     if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 80 | Write-Host }

@@ -2,7 +2,7 @@
 
 LocalDrive is a Windows desktop app that mounts a TeraBox account as a drive letter. Browse files in File Explorer and compatible Windows apps; choose where its working cache is stored.
 
-> **Status:** Windows x64, version 1.4.2-beta.4 (release candidate; Steam compatibility unverified). The latest published installer is available from [GitHub Releases](https://github.com/RaghavSharma006/LocalDrive/releases). The TeraBox connector is an unofficial, community-maintained beta. A successful browser sign-in does not guarantee that TeraBox will accept the session when connecting the drive.
+> **Status:** Windows x64, version 1.4.2-beta.5 (release candidate; Steam compatibility unverified). The latest published installer is available from [GitHub Releases](https://github.com/RaghavSharma006/LocalDrive/releases). The TeraBox connector is an unofficial, community-maintained beta. A successful browser sign-in does not guarantee that TeraBox will accept the session when connecting the drive.
 
 ## Install
 
@@ -12,6 +12,10 @@ LocalDrive is a Windows desktop app that mounts a TeraBox account as a drive let
 4. **Experimental Steam service access** is enabled by default, including automatic connections. If mounting fails, disconnect, switch it off, and reconnect. A successful mount does not establish Steam install/play compatibility. Game files and pending uploads can require significant local cache space.
 
 The one-file installer bundles LocalDrive and its compact TeraBox-only engine. WinFsp is not included: setup downloads the official WinFsp 2.2 installer only if the driver is missing or older than 2.2, then checks the pinned SHA-256 and publisher signature before installing it. .NET Desktop Runtime and WebView2 are also fetched from Microsoft only when missing. Internet access is needed for any missing prerequisite. Windows SmartScreen can identify the setup EXE as an unknown publisher because the project does not have a code-signing certificate.
+
+## Steam installation staging
+
+Steam mode delays each closed file's write-back by 10 minutes and caches directory listings for 30 minutes. This reduces early remote moves and refresh races but is not a strict installation-wide upload pause. Finish installing, close game files, then press **Sync now** to release current queued uploads. Keep LocalDrive open until transfers finish. Pending data still needs local space; the cleanup target is not a hard quota. TeraBox's backend refuses zero-byte uploads, so complete persistence of games containing empty files remains unsupported. Do not clear the cache during a failed install. The release test covers 112 staged file moves and SHA-256 comparisons using a local backend, not live TeraBox.
 
 ## Game file access testing
 

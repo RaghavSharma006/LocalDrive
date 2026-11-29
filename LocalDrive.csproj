@@ -6,9 +6,9 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>1.4.2-beta.4</Version>
-    <AssemblyVersion>1.4.2.3</AssemblyVersion>
-    <FileVersion>1.4.2.3</FileVersion>
+    <Version>1.4.2-beta.5</Version>
+    <AssemblyVersion>1.4.2.4</AssemblyVersion>
+    <FileVersion>1.4.2.4</FileVersion>
     <Description>Mount TeraBox as a Windows drive with LocalDrive.</Description>
     <Product>LocalDrive</Product>
     <Company>LocalDrive</Company>

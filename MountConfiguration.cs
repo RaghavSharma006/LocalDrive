@@ -12,6 +12,8 @@ internal static class MountConfiguration
             "--file-perms", steamAccess ? "0770" : FilePermissions,
             "--dir-perms", steamAccess ? "0770" : DirectoryPermissions,
             "--vfs-cache-mode", "full",
+            "--vfs-write-back", steamAccess ? "10m" : "2s",
+            "--dir-cache-time", steamAccess ? "30m" : "2m",
             "--cache-dir", cacheDirectory,
             "--vfs-cache-max-size", Math.Clamp(cacheSizeGb, 1, 4096).ToString(System.Globalization.CultureInfo.InvariantCulture) + "G"
         };
