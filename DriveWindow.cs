@@ -381,6 +381,13 @@ internal sealed class DriveWindow : Window
             int cacheSizeGb = CacheSettings.LoadSizeGb();
             foreach (string arg in MountConfiguration.CommonArguments(cacheDirectory, cacheSizeGb)) info.ArgumentList.Add(arg);
             foreach (string arg in new[] { "--stats", "0", "--vfs-write-back", "2s", "--vfs-cache-max-age", "24h", "--buffer-size", "0", "--dir-cache-time", "2m", "--volname", "TeraBox · LocalDrive", "--rc", "--rc-addr", $"127.0.0.1:{rcPort}", "--config", mountConfigPath }) info.ArgumentList.Add(arg);
+            bool traceFuse = FuseTraceDiagnostics.Enabled;
+            if (traceFuse)
+            {
+                info.ArgumentList.Add("-vv");
+                info.ArgumentList.Add("--debug-fuse");
+                FuseTraceDiagnostics.Reset();
+            }
             info.Environment["RCLONE_RC_USER"] = "localdrive"; info.Environment["RCLONE_RC_PASS"] = rcPassword;
             step = "mounting-windows-drive";
             ConnectionDiagnostics.Record(step);
@@ -390,6 +397,7 @@ internal sealed class DriveWindow : Window
             process.ErrorDataReceived += (_, e) =>
             {
                 if (e.Data is null) return;
+                FuseTraceDiagnostics.Record(e.Data);
                 lock (engineOutputLock)
                 {
                     if (engineStderr.Count == 24) engineStderr.Dequeue();
