@@ -2,7 +2,7 @@
 
 LocalDrive is a Windows desktop app that mounts a TeraBox account as a drive letter. Browse files in File Explorer and compatible Windows apps; choose where its working cache is stored.
 
-> **Status:** Windows x64, version 1.4.2-beta.2 (release candidate; Steam compatibility unverified). The latest published installer is available from [GitHub Releases](https://github.com/RaghavSharma006/LocalDrive/releases). The TeraBox connector is an unofficial, community-maintained beta. A successful browser sign-in does not guarantee that TeraBox will accept the session when connecting the drive.
+> **Status:** Windows x64, version 1.4.2-beta.3 (release candidate; Steam compatibility unverified). The latest published installer is available from [GitHub Releases](https://github.com/RaghavSharma006/LocalDrive/releases). The TeraBox connector is an unofficial, community-maintained beta. A successful browser sign-in does not guarantee that TeraBox will accept the session when connecting the drive.
 
 ## Install
 
@@ -21,6 +21,7 @@ The one-file installer bundles LocalDrive and its compact TeraBox-only engine. W
 - **Cache folder:** Choose a writable folder on any available drive other than the selected mount letter. Moving the cache to another disk moves future cache use there; it does not copy or erase data from your TeraBox account.
 - **Cleanup target:** The 1–4096 GB value is a cleanup limit for old cached data, not reserved space. Open files and pending uploads may temporarily exceed it. Folder and size changes apply after reconnecting.
 - **Background:** Closing the window sends LocalDrive to the notification area. The mounted engine stays running to serve Windows file requests and complete uploads. When hidden, the UI stops transfer polling. Use the tray menu to reconnect, disconnect, reopen the window, or exit. Starting LocalDrive again restores the existing window.
+- **Stop or remove:** Use **Exit & disconnect** to stop the app safely. If shutdown is stuck, close Steam and other drive files, then use **Force stop (keep cache)**; this can interrupt uploads. Use **Remove LocalDrive** to safely disconnect and uninstall. Optional removal of default local data requires confirmation; custom external caches and shared WinFsp/runtime dependencies are retained. No remote deletion is performed. Restarting Windows is not normally needed, but an OS-level mount or file lock may require further troubleshooting.
 
 Directory listings are cached for up to two minutes. Recent remote changes may take that long to appear. The mount uses 0755 file and directory permission modes for Windows execute access; Windows security and individual applications can still prevent an executable from launching from a cloud-backed drive.
 

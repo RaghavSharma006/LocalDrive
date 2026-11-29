@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.2-beta.3
+
+- Add visible Exit & disconnect, Force stop (keep cache), and Remove LocalDrive actions, also available from the tray.
+- Allow explicit recovery of a stuck owned engine while retaining cached changes; extend the normal exit timeout.
+- Run uninstall after the app exits, with optional confirmed local-data cleanup and scoped orphan-engine recovery. Do not delete external cache folders, shared runtimes or cloud files.
+- Keep experimental Steam access enabled by default. Actual Steam installation and no-restart removal remain Windows test targets.
+
 ## 1.4.2-beta.2
 
 - Enable experimental Steam service permissions by default, including automatic connection on startup.

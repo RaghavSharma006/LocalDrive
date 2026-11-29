@@ -33,6 +33,10 @@ internal sealed class DriveWindow : Window
     private readonly Button mount = new() { Content = "Connect drive", Width = 125 };
     private readonly System.Windows.Controls.CheckBox steamAccess = new() { Content = "Experimental Steam service access (current user and SYSTEM)", Margin = new Thickness(0, 4, 0, 8), IsChecked = true };
     private readonly Button unmount = new() { Content = "Disconnect", Width = 110, IsEnabled = false };
+    private readonly Button exitApp = new() { Content = "Exit & disconnect", Padding = new Thickness(10, 7, 10, 7) };
+    private readonly Button forceStop = new() { Content = "Force stop (keep cache)", Padding = new Thickness(10, 7, 10, 7), IsEnabled = false };
+    private readonly Button removeApp = new() { Content = "Remove LocalDrive…", Padding = new Thickness(10, 7, 10, 7) };
+    private bool forcedStop;
     private readonly Button open = new() { Content = "Open drive", Width = 110, IsEnabled = false };
     private readonly Button chooseCache = new() { Content = "Choose cache folder…", Padding = new Thickness(8) };
     private readonly TextBox cacheSize = new() { Width = 58, Text = CacheSettings.LoadSizeGb().ToString(), VerticalContentAlignment = VerticalAlignment.Center };
@@ -109,11 +113,22 @@ internal sealed class DriveWindow : Window
         cacheCard.Children.Add(new TextBlock { Text = "The cleanup target is a limit for cached data, not reserved disk space. Active files and pending uploads can temporarily exceed it. Changes apply after reconnecting.", FontSize = 12, Foreground = Brushes.SlateGray, Margin = new Thickness(0, 14, 0, 0), TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(Card(cacheCard));
 
+        var manage = new StackPanel { Margin = new Thickness(20) };
+        manage.Children.Add(new TextBlock { Text = "Stop or remove LocalDrive", FontSize = 19, FontWeight = FontWeights.SemiBold });
+        manage.Children.Add(new TextBlock { Text = "Exit safely disconnects the drive. Force stop is for a stuck mount and keeps cached files. Remove uninstalls this app without deleting TeraBox cloud files.", Margin = new Thickness(0, 6, 0, 14), TextWrapping = TextWrapping.Wrap, Foreground = Brushes.SlateGray });
+        var manageActions = new WrapPanel();
+        foreach (var b in new[] { exitApp, forceStop, removeApp }) { b.Margin = new Thickness(0, 0, 8, 8); manageActions.Children.Add(b); }
+        manage.Children.Add(manageActions);
+        panel.Children.Add(Card(manage));
+
         panel.Children.Add(new TextBlock { Text = "LocalDrive runs in the notification area when this window is closed. Use Exit from its tray menu to safely finish uploads and disconnect.", Foreground = Brushes.SlateGray, FontSize = 12, Margin = new Thickness(2, 16, 2, 0), TextWrapping = TextWrapping.Wrap });
         RefreshLetters();
         login.Click += async (_, _) => await SignInAsync();
         mount.Click += async (_, _) => await ConnectAsync();
         unmount.Click += async (_, _) => await DisconnectAsync();
+        exitApp.Click += async (_, _) => await ExitFromTrayAsync();
+        forceStop.Click += async (_, _) => await ForceStopAsync();
+        removeApp.Click += async (_, _) => await RemoveAsync();
         chooseCache.Click += (_, _) => ChooseCacheFolder();
         saveCacheSize.Click += (_, _) => SaveCacheBudget();
         openCache.Click += (_, _) => OpenCacheFolder();
@@ -143,6 +158,8 @@ internal sealed class DriveWindow : Window
             login.IsEnabled = false;
             mount.IsEnabled = false;
             steamAccess.IsEnabled = false;
+            forceStop.IsEnabled = false;
+            removeApp.IsEnabled = false;
             status.Text = "UI preview — drive connection is disabled.";
         }
         else
@@ -219,6 +236,8 @@ internal sealed class DriveWindow : Window
         menu.Items.Add("Disconnect drive", null, async (_, _) => { RestoreFromTray(); if (process != null) await DisconnectAsync(); });
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add("Exit LocalDrive", null, async (_, _) => await ExitFromTrayAsync());
+        menu.Items.Add("Force stop (keep cache)", null, async (_, _) => { RestoreFromTray(); await ForceStopAsync(); });
+        menu.Items.Add("Remove LocalDrive…", null, async (_, _) => { RestoreFromTray(); await RemoveAsync(); });
         trayIcon.ContextMenuStrip = menu;
         trayIcon.MouseDoubleClick += (_, _) => RestoreFromTray();
         trayIcon.Visible = true;
@@ -243,12 +262,90 @@ internal sealed class DriveWindow : Window
         try
         {
             await CleanupAsync();
-            closing = true; trayIcon.Visible = false; trayIcon.Dispose(); Close();
+            CloseForExit();
         }
         catch (Exception e)
         {
             status.Text = "Disconnect is waiting for uploads or open files (" + e.GetType().Name + "). Keep LocalDrive running and retry.";
             RestoreFromTray(); State(false);
+        }
+    }
+
+    private void CloseForExit()
+    {
+        closing = true;
+        transferTimer.Stop();
+        trayIcon.Visible = false;
+        trayIcon.Dispose();
+        Close();
+    }
+
+    private async Task ForceStopAsync()
+    {
+        if (previewMode || busy || process == null) return;
+        if (System.Windows.MessageBox.Show(this,
+            "Close Steam and all files on the mounted drive first. Force stop may interrupt uploads or lose unsaved changes. Local cache and sign-in will be kept. Stop the LocalDrive engine now?",
+            "Force stop LocalDrive", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        State(true);
+        forcedStop = true;
+        try
+        {
+            var active = process;
+            if (active != null && !active.HasExited)
+            {
+                active.Kill(entireProcessTree: true);
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                await active.WaitForExitAsync(timeout.Token);
+            }
+            await CleanupAsync();
+            RefreshLetters();
+            status.Text = "Engine stopped. Cache retained; reconnect later to recover pending changes before deleting local data.";
+        }
+        catch (Exception e) { status.Text = "Force stop failed (" + e.GetType().Name + "). Keep the cache and retry."; }
+        finally { State(false); }
+    }
+
+    private async Task RemoveAsync()
+    {
+        if (previewMode || busy) return;
+        string installRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "LocalDrive");
+        string script = Path.Combine(installRoot, "Uninstall-LocalDrive.ps1");
+        if (!string.Equals(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), installRoot, StringComparison.OrdinalIgnoreCase) || !File.Exists(script))
+        {
+            status.Text = "This is not the installed copy of LocalDrive. Exit this build and uninstall the installed copy from Windows Settings.";
+            return;
+        }
+        if (System.Windows.MessageBox.Show(this,
+            "Close Steam and all files on this drive. LocalDrive will disconnect safely and uninstall itself. TeraBox cloud files are not deleted.",
+            "Remove LocalDrive", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        State(true);
+        string? temporaryScript = null;
+        try
+        {
+            await CleanupAsync();
+            bool deleteData = !forcedStop && System.Windows.MessageBox.Show(this,
+                "Also remove local sign-in, settings and the default cache? Only choose Yes if all changes have uploaded. A custom cache outside LocalDrive's data folder is retained.",
+                "Remove local data too?", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+            temporaryScript = Path.Combine(Path.GetTempPath(), "LocalDrive-uninstall-" + Guid.NewGuid().ToString("N") + ".ps1");
+            File.Copy(script, temporaryScript);
+            var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"))
+            {
+                UseShellExecute = false,
+                WorkingDirectory = Path.GetTempPath()
+            };
+            foreach (var argument in new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", temporaryScript,
+                "-WaitForProcessId", Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture), "-TemporaryCopy" })
+                info.ArgumentList.Add(argument);
+            if (deleteData) info.ArgumentList.Add("-RemoveLocalData");
+            using var helper = Process.Start(info) ?? throw new IOException("Could not start uninstaller");
+            temporaryScript = null;
+            CloseForExit();
+        }
+        catch (Exception e)
+        {
+            if (temporaryScript != null) { try { File.Delete(temporaryScript); } catch { } }
+            status.Text = "Removal could not start (" + e.GetType().Name + "). Close open files and finish uploads. If stuck, force stop to retain the cache, then retry Remove.";
+            State(false);
         }
     }
 
@@ -324,7 +421,7 @@ internal sealed class DriveWindow : Window
 
     private void State(bool operation)
     {
-        busy = operation; steamAccess.IsEnabled = !previewMode && !busy && process == null; login.IsEnabled = !previewMode && !busy && process == null; mount.IsEnabled = !previewMode && !busy && process == null;
+        busy = operation; exitApp.IsEnabled = !busy; removeApp.IsEnabled = !previewMode && !busy; forceStop.IsEnabled = !previewMode && !busy && process != null; steamAccess.IsEnabled = !previewMode && !busy && process == null; login.IsEnabled = !previewMode && !busy && process == null; mount.IsEnabled = !previewMode && !busy && process == null;
         chooseCache.IsEnabled = !busy;
         saveCacheSize.IsEnabled = !busy;
         letters.IsEnabled = !busy && process == null; unmount.IsEnabled = !busy && process != null; open.IsEnabled = !busy && process != null;
@@ -443,7 +540,7 @@ internal sealed class DriveWindow : Window
             trayIcon.Text = "LocalDrive — TeraBox connected";
             status.Text = "Connected at " + drive + (steamAccess.IsChecked == true ? " — experimental Steam access." : " — normal access.") + " Changes upload after files close.";
             process.EnableRaisingEvents = true;
-            process.Exited += (_, _) => Dispatcher.BeginInvoke(async () => { if (!closing && process?.HasExited == true) { await CleanupAsync(); status.Text = "The filesystem engine stopped. Reconnect to retry."; State(false); } });
+            process.Exited += (_, _) => Dispatcher.BeginInvoke(async () => { if (!closing && !busy && process?.HasExited == true) { await CleanupAsync(); status.Text = "The filesystem engine stopped. Reconnect to retry."; State(false); } });
         }
         catch (Exception e)
         {
@@ -495,6 +592,7 @@ internal sealed class DriveWindow : Window
 
     private async Task DisconnectAsync()
     {
+        if (busy || previewMode) return;
         State(true); status.Text = "Disconnecting…";
         try { await CleanupAsync(); status.Text = "Disconnected. Cached files and your local sign-in are kept."; RefreshLetters(); }
         catch (Exception e) { status.Text = "Disconnect failed (" + e.GetType().Name + "). Close files on the drive and retry."; }
@@ -514,7 +612,7 @@ internal sealed class DriveWindow : Window
                 if (!pending.SafeToDisconnect) throw new IOException("Uploads remain pending");
             }
             try { if (rc != null) { using var response = await rc.PostAsJsonAsync("core/quit", new { }); } } catch { }
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             try { await active.WaitForExitAsync(timeout.Token); }
             catch (OperationCanceledException) { throw new IOException("Close files and try disconnecting again"); }
         }
