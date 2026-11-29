@@ -37,6 +37,7 @@ internal sealed class DriveWindow : Window
     private readonly Button forceStop = new() { Content = "Force stop (keep cache)", Padding = new Thickness(10, 7, 10, 7), IsEnabled = false };
     private readonly Button removeApp = new() { Content = "Remove LocalDrive…", Padding = new Thickness(10, 7, 10, 7) };
     private bool forcedStop;
+    private readonly Button testAllocation = new() { Content = "Test game file access", Padding = new Thickness(10, 7, 10, 7), IsEnabled = false };
     private readonly Button open = new() { Content = "Open drive", Width = 110, IsEnabled = false };
     private readonly Button chooseCache = new() { Content = "Choose cache folder…", Padding = new Thickness(8) };
     private readonly TextBox cacheSize = new() { Width = 58, Text = CacheSettings.LoadSizeGb().ToString(), VerticalContentAlignment = VerticalAlignment.Center };
@@ -90,6 +91,9 @@ internal sealed class DriveWindow : Window
         foreach (var b in new[] { login, mount, unmount, open }) { b.Margin = new Thickness(0, 0, 8, 8); b.Padding = new Thickness(12, 8, 12, 8); b.MinHeight = 38; actions.Children.Add(b); }
         driveCard.Children.Add(actions);
         driveCard.Children.Add(steamAccess);
+        var testRow = new WrapPanel { Margin = new Thickness(0, 6, 0, 8) };
+        testRow.Children.Add(testAllocation);
+        driveCard.Children.Add(testRow);
         driveCard.Children.Add(new TextBlock { Text = "Steam service access is enabled by default. To switch to normal access, disconnect first, uncheck this option, then reconnect. Steam installation is not yet verified.", TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Brushes.SlateGray });
         status.Margin = new Thickness(0, 8, 0, 0); status.MinHeight = 24;
         driveCard.Children.Add(new Border { Padding = new Thickness(12, 10, 12, 10), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 6, 0, 0), Child = status });
@@ -126,6 +130,7 @@ internal sealed class DriveWindow : Window
         login.Click += async (_, _) => await SignInAsync();
         mount.Click += async (_, _) => await ConnectAsync();
         unmount.Click += async (_, _) => await DisconnectAsync();
+        testAllocation.Click += async (_, _) => await TestAllocationAsync();
         exitApp.Click += async (_, _) => await ExitFromTrayAsync();
         forceStop.Click += async (_, _) => await ForceStopAsync();
         removeApp.Click += async (_, _) => await RemoveAsync();
@@ -421,7 +426,7 @@ internal sealed class DriveWindow : Window
 
     private void State(bool operation)
     {
-        busy = operation; exitApp.IsEnabled = !busy; removeApp.IsEnabled = !previewMode && !busy; forceStop.IsEnabled = !previewMode && !busy && process != null; steamAccess.IsEnabled = !previewMode && !busy && process == null; login.IsEnabled = !previewMode && !busy && process == null; mount.IsEnabled = !previewMode && !busy && process == null;
+        busy = operation; testAllocation.IsEnabled = !previewMode && !busy && drive != null && process != null; exitApp.IsEnabled = !busy; removeApp.IsEnabled = !previewMode && !busy; forceStop.IsEnabled = !previewMode && !busy && process != null; steamAccess.IsEnabled = !previewMode && !busy && process == null; login.IsEnabled = !previewMode && !busy && process == null; mount.IsEnabled = !previewMode && !busy && process == null;
         chooseCache.IsEnabled = !busy;
         saveCacheSize.IsEnabled = !busy;
         letters.IsEnabled = !busy && process == null; unmount.IsEnabled = !busy && process != null; open.IsEnabled = !busy && process != null;
@@ -492,6 +497,12 @@ internal sealed class DriveWindow : Window
             int cacheSizeGb = CacheSettings.LoadSizeGb();
             foreach (string arg in MountConfiguration.CommonArguments(cacheDirectory, cacheSizeGb, steamAccess.IsChecked == true)) info.ArgumentList.Add(arg);
             foreach (string arg in new[] { "--stats", "0", "--vfs-write-back", "2s", "--vfs-cache-max-age", "24h", "--buffer-size", "0", "--dir-cache-time", "2m", "--volname", "TeraBox · LocalDrive", "--rc", "--rc-addr", $"127.0.0.1:{rcPort}", "--config", mountConfigPath }) info.ArgumentList.Add(arg);
+            if (FuseTraceDiagnostics.Enabled)
+            {
+                info.ArgumentList.Add("-vv");
+                info.ArgumentList.Add("--debug-fuse");
+                FuseTraceDiagnostics.Reset();
+            }
             info.Environment["RCLONE_RC_USER"] = "localdrive"; info.Environment["RCLONE_RC_PASS"] = rcPassword;
             step = "mounting-windows-drive";
             ConnectionDiagnostics.Record(step);
@@ -501,6 +512,7 @@ internal sealed class DriveWindow : Window
             process.ErrorDataReceived += (_, e) =>
             {
                 if (e.Data is null) return;
+                FuseTraceDiagnostics.Record(e.Data);
                 lock (engineOutputLock)
                 {
                     if (engineStderr.Count == 24) engineStderr.Dequeue();
@@ -589,6 +601,24 @@ internal sealed class DriveWindow : Window
         "mount-transport-error" => "TeraBox sign-in is valid, but the drive engine failed during mount setup. Check the network and retry; the connection diagnostics contain a safe error category.",
         _ => "TeraBox sign-in is valid, but the drive engine exited while mounting. Its exit code and a redacted failure category were saved in LocalDrive connection diagnostics."
     };
+
+    private async Task TestAllocationAsync()
+    {
+        if (busy || previewMode || drive == null || process == null) return;
+        string root = drive + "\\";
+        State(true);
+        status.Text = "Testing file creation, 10 MiB allocation, write, flush, shrink and rename…";
+        try
+        {
+            string result = await Task.Run(() => AllocationProbe.Run(root));
+            status.Text = result;
+        }
+        catch (Exception e)
+        {
+            status.Text = "Allocation test could not complete (" + e.GetType().Name + ").";
+        }
+        finally { State(false); }
+    }
 
     private async Task DisconnectAsync()
     {

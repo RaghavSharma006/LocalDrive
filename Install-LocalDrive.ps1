@@ -29,16 +29,19 @@ function Assert-MicrosoftSignature([string]$path) {
 
 try {
     $winFspLauncher = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'WinFsp\bin\launcher-x64.exe'
-    if (-not (Test-Path -LiteralPath $winFspLauncher)) {
-        Write-Host 'WinFsp is missing. Downloading its official signed installer...'
-        $msi = Join-Path $scratch 'winfsp-2.1.25156.msi'
-        Download-File 'https://github.com/winfsp/winfsp/releases/download/v2.1/winfsp-2.1.25156.msi' $msi
+    $restartRequired = $false
+    $winFspVersion = if (Test-Path -LiteralPath $winFspLauncher) { [Diagnostics.FileVersionInfo]::GetVersionInfo($winFspLauncher) } else { $null }
+    if (-not $winFspVersion -or $winFspVersion.FileMajorPart -lt 2 -or ($winFspVersion.FileMajorPart -eq 2 -and $winFspVersion.FileMinorPart -lt 2)) {
+        Write-Host 'WinFsp 2.2 or later is required. Downloading the official signed installer...'
+        $msi = Join-Path $scratch 'winfsp-2.2.26323.msi'
+        Download-File 'https://github.com/winfsp/winfsp/releases/download/v2.2/winfsp-2.2.26323.msi' $msi
         $actual = (Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash
-        if ($actual -ne '073A70E00F77423E34BED98B86E600DEF93393BA5822204FAC57A29324DB9F7A') { throw 'WinFsp installer checksum mismatch.' }
+        if ($actual -ne '36CE01F9EEDBBE6842B7FB4BEDC79D7D4F71983E8ACEB6877B46A07B331C7E19') { throw 'WinFsp installer checksum mismatch.' }
         $signature = Get-AuthenticodeSignature -LiteralPath $msi
         if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'NAVIMATICS') { throw 'WinFsp installer signature validation failed.' }
         $result = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', "`"$msi`"", '/passive', '/norestart') -Verb RunAs -Wait -PassThru
         if ($result.ExitCode -notin @(0, 3010)) { throw "WinFsp setup failed (exit code $($result.ExitCode))." }
+        if ($result.ExitCode -eq 3010) { $restartRequired = $true }
     }
 
     $webViewRoots = @(
@@ -132,7 +135,9 @@ try {
     New-ItemProperty -Path $uninstallKey -Name NoRepair -Value 1 -PropertyType DWord -Force | Out-Null
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal($identity)
-    if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    if ($restartRequired) {
+        Write-Host 'LocalDrive installed. WinFsp requested a one-time restart; restart Windows before opening LocalDrive.' -ForegroundColor Yellow
+    } elseif ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         Write-Host 'LocalDrive installed. Open LocalDrive normally from the Start menu (not as administrator).' -ForegroundColor Green
     } else {
         Start-Process -FilePath $shortcut.TargetPath -WorkingDirectory $installFull

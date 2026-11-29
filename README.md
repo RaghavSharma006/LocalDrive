@@ -2,16 +2,22 @@
 
 LocalDrive is a Windows desktop app that mounts a TeraBox account as a drive letter. Browse files in File Explorer and compatible Windows apps; choose where its working cache is stored.
 
-> **Status:** Windows x64, version 1.4.2-beta.3 (release candidate; Steam compatibility unverified). The latest published installer is available from [GitHub Releases](https://github.com/RaghavSharma006/LocalDrive/releases). The TeraBox connector is an unofficial, community-maintained beta. A successful browser sign-in does not guarantee that TeraBox will accept the session when connecting the drive.
+> **Status:** Windows x64, version 1.4.2-beta.4 (release candidate; Steam compatibility unverified). The latest published installer is available from [GitHub Releases](https://github.com/RaghavSharma006/LocalDrive/releases). The TeraBox connector is an unofficial, community-maintained beta. A successful browser sign-in does not guarantee that TeraBox will accept the session when connecting the drive.
 
 ## Install
 
 1. Download `LocalDrive-<version>-Setup-win-x64.exe` from [Releases](https://github.com/RaghavSharma006/LocalDrive/releases).
-2. Run setup. If WinFsp is missing, setup downloads its official signed installer, verifies its SHA-256 and Authenticode signature, and asks Windows to install it with the normal administrator prompt.
+2. Run setup. If WinFsp is missing or older than 2.2, setup downloads its official signed installer, verifies its SHA-256 and Authenticode signature, and asks Windows to install it with the normal administrator prompt.
 3. Open LocalDrive normally from the Start menu (not as administrator), sign in to TeraBox, select a free drive letter, then choose **Connect drive**.
 4. **Experimental Steam service access** is enabled by default, including automatic connections. If mounting fails, disconnect, switch it off, and reconnect. A successful mount does not establish Steam install/play compatibility. Game files and pending uploads can require significant local cache space.
 
-The one-file installer bundles LocalDrive and its compact TeraBox-only engine. WinFsp is not included: setup downloads the official WinFsp 2.1 installer only if the driver is missing, then checks the pinned SHA-256 and publisher signature before installing it. .NET Desktop Runtime and WebView2 are also fetched from Microsoft only when missing. Internet access is needed for any missing prerequisite. Windows SmartScreen can identify the setup EXE as an unknown publisher because the project does not have a code-signing certificate.
+The one-file installer bundles LocalDrive and its compact TeraBox-only engine. WinFsp is not included: setup downloads the official WinFsp 2.2 installer only if the driver is missing or older than 2.2, then checks the pinned SHA-256 and publisher signature before installing it. .NET Desktop Runtime and WebView2 are also fetched from Microsoft only when missing. Internet access is needed for any missing prerequisite. Windows SmartScreen can identify the setup EXE as an unknown publisher because the project does not have a code-signing certificate.
+
+## Game file access testing
+
+Use **Test game file access** after mounting. This checks creation, 10 MiB allocation, random writes, flush, shrink, rename and cleanup using a unique test file. The result is saved to `%LOCALAPPDATA%\LocalDrive\allocation-test.txt`. The release build must pass a similar WinFsp smoke test using a local backend; this does not establish TeraBox or Steam compatibility.
+
+For an opt-in redacted trace, exit the app, set `$env:LOCALDRIVE_DEBUG_FUSE = '1'` in normal PowerShell and open the installed executable from that session. The filtered trace is `%LOCALAPPDATA%\LocalDrive\fuse-trace.txt`. It contains operation labels and error codes, not raw provider output.
 
 ## Use the drive and cache
 

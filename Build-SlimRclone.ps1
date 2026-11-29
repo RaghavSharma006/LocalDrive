@@ -34,6 +34,7 @@ package all
 
 import (
 	_ "github.com/rclone/rclone/backend/terabox"
+    _ "github.com/rclone/rclone/backend/local"
 )
 '@ | Set-Content -LiteralPath (Join-Path $sourcePath 'backend\all\all.go') -Encoding utf8
 

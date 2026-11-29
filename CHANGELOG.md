@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.2-beta.4
+
+- Upgrade the pinned signed WinFsp installer to 2.2 and enable its extended-attribute write compatibility option in Steam mode with scoped current-user and SYSTEM ACLs.
+- Check that the selected cache can resize and write files, not just create them.
+- Add an in-app allocation probe, opt-in redacted FUSE trace, and a Windows local-backend mount smoke test before release publication.
+- Steam and TeraBox end-to-end allocation remain unverified; this is a candidate fix, not a compatibility guarantee.
+
 ## 1.4.2-beta.3
 
 - Add visible Exit & disconnect, Force stop (keep cache), and Remove LocalDrive actions, also available from the tray.

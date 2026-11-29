@@ -51,11 +51,18 @@ internal static class CacheSettings
         try
         {
             Directory.CreateDirectory(full);
-            using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { }
+            using (var file = new FileStream(probe, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+            {
+                file.SetLength(10 * 1024 * 1024);
+                file.Position = 5 * 1024 * 1024;
+                file.WriteByte(123);
+                file.Flush(true);
+                file.SetLength(1024 * 1024);
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            throw new IOException("The selected cache folder is not writable. Choose an available drive and folder.", e);
+            throw new IOException("The selected cache folder cannot create and resize files. Choose a writable local NTFS folder with free space.", e);
         }
         finally
         {
