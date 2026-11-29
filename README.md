@@ -29,6 +29,22 @@ The login session is stored under `%LOCALAPPDATA%\LocalDrive` encrypted with Win
 
 This app uses a community-maintained, unofficial TeraBox backend because the official API does not provide unrestricted access to a full personal account for this use. TeraBox can change or restrict its web service, so sign-in or mounting can stop working without a LocalDrive update. Review [third-party notices](THIRD_PARTY_NOTICES.md) for versions, sources, and licenses.
 
+## File-size diagnostics (opt-in)
+
+LocalDrive can capture a redacted trace of rclone/WinFsp file-size operations when investigating applications that fail while preallocating or extending files.
+
+1. Exit LocalDrive from its notification-area menu so the existing process is stopped.
+2. In a normal PowerShell window, launch it with tracing enabled:
+
+   ```powershell
+   $env:LOCALDRIVE_DEBUG_FUSE = '1'
+   Start-Process "$env:LOCALAPPDATA\Programs\LocalDrive\LocalDrive.exe"
+   ```
+
+3. Reconnect the drive and reproduce the file-size failure.
+4. Inspect `%LOCALAPPDATA%\LocalDrive\fuse-trace.txt`.
+
+The trace stores only filtered operation labels, numeric sizes/return codes, and standard error categories. It deliberately omits paths, filenames, URLs, cookies, and account data. To run normally again, exit LocalDrive and launch it without setting the environment variable.
 ## Troubleshooting
 
 - **Sign-in completes but the drive does not connect:** sign-in captures a browser session; the provider can still reject it when the drive starts. Try signing in again. Check `%LOCALAPPDATA%\LocalDrive\connection-status.json` for the failed stage and category.
