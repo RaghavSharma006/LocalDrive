@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.2 (diagnostic build)
+
+- Add an opt-in, redacted FUSE trace for file-size and truncate investigations. It records operation labels and numeric status only; no paths or account data.
+
 ## 1.4.1
 
 - Reapply theme colors after the WPF visual tree loads so dark mode styles the cards and their child controls correctly.
