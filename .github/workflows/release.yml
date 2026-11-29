@@ -2,6 +2,8 @@ name: Build Windows release
 
 on:
   push:
+    branches:
+      - "diagnostics/fuse-truncate-trace"
     tags:
       - "v*"
   workflow_dispatch:
