@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.2-beta.2
+
+- Enable experimental Steam service permissions by default, including automatic connection on startup.
+- Keep the normal mount fallback available when disconnected. Steam installation remains unverified.
+
 ## 1.4.2-beta.1
 
 - Keep normal mount mode as the default; make Steam service ACL access opt-in using the current Windows user SID and SYSTEM.

@@ -31,7 +31,7 @@ internal sealed class DriveWindow : Window
     private readonly TextBlock status = new() { Text = "Sign in to connect your entire TeraBox account.", TextWrapping = TextWrapping.Wrap };
     private readonly Button login = new() { Content = "Sign in to TeraBox", Width = 150 };
     private readonly Button mount = new() { Content = "Connect drive", Width = 125 };
-    private readonly System.Windows.Controls.CheckBox steamAccess = new() { Content = "Experimental Steam service access (current user and SYSTEM)", Margin = new Thickness(0, 4, 0, 8), IsChecked = false };
+    private readonly System.Windows.Controls.CheckBox steamAccess = new() { Content = "Experimental Steam service access (current user and SYSTEM)", Margin = new Thickness(0, 4, 0, 8), IsChecked = true };
     private readonly Button unmount = new() { Content = "Disconnect", Width = 110, IsEnabled = false };
     private readonly Button open = new() { Content = "Open drive", Width = 110, IsEnabled = false };
     private readonly Button chooseCache = new() { Content = "Choose cache folder…", Padding = new Thickness(8) };
@@ -86,7 +86,7 @@ internal sealed class DriveWindow : Window
         foreach (var b in new[] { login, mount, unmount, open }) { b.Margin = new Thickness(0, 0, 8, 8); b.Padding = new Thickness(12, 8, 12, 8); b.MinHeight = 38; actions.Children.Add(b); }
         driveCard.Children.Add(actions);
         driveCard.Children.Add(steamAccess);
-        driveCard.Children.Add(new TextBlock { Text = "Use normal mode for everyday access. To try Steam, disconnect, enable experimental access, then reconnect. Steam installation is not yet verified.", TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Brushes.SlateGray });
+        driveCard.Children.Add(new TextBlock { Text = "Steam service access is enabled by default. To switch to normal access, disconnect first, uncheck this option, then reconnect. Steam installation is not yet verified.", TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Brushes.SlateGray });
         status.Margin = new Thickness(0, 8, 0, 0); status.MinHeight = 24;
         driveCard.Children.Add(new Border { Padding = new Thickness(12, 10, 12, 10), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 6, 0, 0), Child = status });
         panel.Children.Add(Card(driveCard));
